@@ -1,0 +1,46 @@
+services:
+  buildbuddy-agents:
+    build:
+      context: .
+      dockerfile: src/BuildBuddy.Agents.Host/Dockerfile
+    ports:
+      - "8080:8080"
+    volumes:
+      # Mount agent config files (AGENT.md + skills) — hot-reloadable
+      - ./src/BuildBuddy.Agents.Manager/agents:/app/agents/manager:ro
+      - ./src/BuildBuddy.Agents.Developer/agents:/app/agents/developer:ro
+      # Runtime data (heartbeat records, processed-message logs)
+      - buildbuddy-data:/app/data
+    environment:
+      # Azure OpenAI / OpenAI
+      - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT}
+      - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY}
+      - AZURE_OPENAI_DEPLOYMENT=${AZURE_OPENAI_DEPLOYMENT:-gpt-4o}
+      # Microsoft Graph (email)
+      - GRAPH_TENANT_ID=${GRAPH_TENANT_ID}
+      - GRAPH_CLIENT_ID=${GRAPH_CLIENT_ID}
+      - GRAPH_CLIENT_SECRET=${GRAPH_CLIENT_SECRET}
+      - MANAGER_MONITORED_MAILBOX=${MANAGER_MONITORED_MAILBOX}
+      # GitHub
+      - GITHUB_PAT=${GITHUB_PAT}
+      - DEVELOPER_TARGET_REPO=${DEVELOPER_TARGET_REPO}
+      - DEVELOPER_AGENT_LABEL=${DEVELOPER_AGENT_LABEL:-agent-eligible}
+      # Alerting
+      - ALERT_TYPE=${ALERT_TYPE:-Webhook}
+      - ALERT_DESTINATION=${ALERT_DESTINATION}
+      # Skill sync
+      - SKILL_SYNC_ENABLED=${SKILL_SYNC_ENABLED:-false}
+      - SKILL_SYNC_REPO_URL=${SKILL_SYNC_REPO_URL}
+      - SKILL_SYNC_BRANCH=${SKILL_SYNC_BRANCH:-main}
+      # ASP.NET
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Production}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/agents/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  buildbuddy-data:

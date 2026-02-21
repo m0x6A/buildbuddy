@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git fetch:*)",
+      "Bash(.specify/scripts/bash/create-new-feature.sh:*)",
+      "Bash(.specify/scripts/bash/check-prerequisites.sh:*)",
+      "Bash(.specify/scripts/bash/setup-plan.sh:*)",
+      "WebFetch(domain:docs.github.com)",
+      "WebSearch",
+      "Bash(.specify/scripts/bash/update-agent-context.sh:*)",
+      "Bash(dotnet --version:*)",
+      "Bash(dotnet sdk check:*)",
+      "Bash(dotnet new:*)",
+      "Bash(dotnet sln:*)",
+      "Bash(for proj in \"BuildBuddy.Agents.Core.Tests\" \"BuildBuddy.Agents.Manager.Tests\" \"BuildBuddy.Agents.Developer.Tests\" \"BuildBuddy.Agents.Integration.Tests\")",
+      "Bash(do)",
+      "Bash(done)",
+      "Bash(dotnet package search:*)",
+      "Bash(dotnet add:*)",
+      "Bash(for proj in \"Core\" \"Manager\" \"Developer\" \"Integration\")",
+      "Bash(p=\"tests/BuildBuddy.Agents.$proj.Tests/BuildBuddy.Agents.$proj.Tests.csproj\")",
+      "Bash(for proj in \"Core\" \"Manager\" \"Developer\")",
+      "Bash(dotnet build:*)",
+      "Bash(dotnet test:*)",
+      "Bash(dotnet restore:*)",
+      "Bash(dotnet format:*)",
+      "Bash(dotnet list:*)"
+    ]
+  }
+}

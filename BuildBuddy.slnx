@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BuildBuddy.Agents.Core/BuildBuddy.Agents.Core.csproj" />
+    <Project Path="src/BuildBuddy.Agents.Developer/BuildBuddy.Agents.Developer.csproj" />
+    <Project Path="src/BuildBuddy.Agents.Host/BuildBuddy.Agents.Host.csproj" />
+    <Project Path="src/BuildBuddy.Agents.Manager/BuildBuddy.Agents.Manager.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BuildBuddy.Agents.Core.Tests/BuildBuddy.Agents.Core.Tests.csproj" />
+    <Project Path="tests/BuildBuddy.Agents.Developer.Tests/BuildBuddy.Agents.Developer.Tests.csproj" />
+    <Project Path="tests/BuildBuddy.Agents.Integration.Tests/BuildBuddy.Agents.Integration.Tests.csproj" />
+    <Project Path="tests/BuildBuddy.Agents.Manager.Tests/BuildBuddy.Agents.Manager.Tests.csproj" />
+  </Folder>
+</Solution>
