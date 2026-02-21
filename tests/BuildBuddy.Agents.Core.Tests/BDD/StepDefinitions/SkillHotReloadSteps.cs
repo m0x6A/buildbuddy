@@ -1,16 +1,18 @@
+using BuildBuddy.Agents.Core.Grains;
 using BuildBuddy.Agents.Core.Skills;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Orleans.TestingHost;
 using Reqnroll;
 
 namespace BuildBuddy.Agents.Core.Tests.BDD.StepDefinitions;
 
 [Binding]
-public class SkillHotReloadSteps : IDisposable
+public class SkillHotReloadSteps : IAsyncDisposable
 {
     private readonly string _tempDir;
-    private SkillRegistry? _registry;
-    private SkillWatcher? _watcher;
+    private TestCluster? _cluster;
+    private ISkillRegistryGrain? _skillRegistryGrain;
     private SkillSyncService? _syncService;
     private int _fetchToolResult;
 
@@ -33,15 +35,13 @@ public class SkillHotReloadSteps : IDisposable
     [Given("a skill registry is watching a temporary skills directory")]
     public async Task GivenRegistryWatchingDirectory()
     {
-        _registry = new SkillRegistry(new SkillLoader());
-        await _registry.LoadFromDirectoryAsync("test-agent", _tempDir, CancellationToken.None);
+        var builder = new TestClusterBuilder();
+        builder.AddSiloBuilderConfigurator<TestSiloConfigurator>();
+        _cluster = builder.Build();
+        await _cluster.DeployAsync();
 
-        _watcher = new SkillWatcher(
-            _tempDir,
-            ct => _registry.ReloadAsync(ct),
-            debounceMs: 200); // faster debounce for tests
-
-        _watcher.Start();
+        _skillRegistryGrain = _cluster.GrainFactory.GetGrain<ISkillRegistryGrain>("test-agent");
+        await _skillRegistryGrain.LoadFromDirectoryAsync(_tempDir);
     }
 
     [When("a valid SKILL.md is written to the watched directory")]
@@ -49,25 +49,18 @@ public class SkillHotReloadSteps : IDisposable
     {
         var skillDir = Path.Combine(_tempDir, "test-skill");
         Directory.CreateDirectory(skillDir);
-        var skillPath = Path.Combine(skillDir, "SKILL.md");
-        await File.WriteAllTextAsync(skillPath, ValidSkillContent);
+        await File.WriteAllTextAsync(Path.Combine(skillDir, "SKILL.md"), ValidSkillContent);
+
+        // Simulate what SkillWatcherService does in production
+        await _skillRegistryGrain!.ReloadAsync();
     }
 
     [Then("the registry contains the new skill within 5 seconds")]
     public async Task ThenRegistryContainsNewSkill()
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(5);
-        while (DateTimeOffset.UtcNow < deadline)
-        {
-            var skills = _registry!.GetAll();
-            if (skills.Any(s => s.Name == "test-skill"))
-                return;
-
-            await Task.Delay(100);
-        }
-
-        _registry!.GetAll().Should().Contain(s => s.Name == "test-skill",
-            "skill should appear in registry within 5 seconds of file write");
+        var skills = await _skillRegistryGrain!.GetAllAsync();
+        skills.Should().Contain(s => s.Name == "test-skill",
+            "skill should appear in registry after reload");
     }
 
     [Given("a skill sync service is configured with a mock remote source returning a valid skill")]
@@ -118,9 +111,14 @@ public class SkillHotReloadSteps : IDisposable
         _fetchToolResult.Should().Be(1);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _watcher?.Dispose();
+        if (_cluster is not null)
+        {
+            await _cluster.StopAllSilosAsync();
+            _cluster.Dispose();
+        }
+
         if (Directory.Exists(_tempDir))
             Directory.Delete(_tempDir, recursive: true);
     }

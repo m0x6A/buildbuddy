@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Developer.Models;
 using Microsoft.SemanticKernel;
 
@@ -8,13 +7,13 @@ namespace BuildBuddy.Agents.Developer.Tools;
 public sealed class IssuePollerTool
 {
     private readonly IGitHubClient _gitHubClient;
-    private readonly ProcessedMessageLog _processedLog;
+    private readonly Func<string, Task<bool>> _isProcessed;
     private readonly string _agentLabel;
 
-    public IssuePollerTool(IGitHubClient gitHubClient, ProcessedMessageLog processedLog, string agentLabel = "agent-eligible")
+    public IssuePollerTool(IGitHubClient gitHubClient, Func<string, Task<bool>> isProcessed, string agentLabel = "agent-eligible")
     {
         _gitHubClient = gitHubClient;
-        _processedLog = processedLog;
+        _isProcessed = isProcessed;
         _agentLabel = agentLabel;
     }
 
@@ -30,7 +29,7 @@ public sealed class IssuePollerTool
             foreach (var issue in issues)
             {
                 var issueKey = $"issue-{issue.Number}";
-                if (!await _processedLog.IsProcessedAsync(issueKey, cancellationToken))
+                if (!await _isProcessed(issueKey))
                     unclaimed.Add(issue);
             }
 

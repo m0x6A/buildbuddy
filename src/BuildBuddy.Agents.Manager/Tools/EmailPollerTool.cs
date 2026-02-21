@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Manager.Models;
 using Microsoft.SemanticKernel;
 
@@ -8,12 +7,12 @@ namespace BuildBuddy.Agents.Manager.Tools;
 public sealed class EmailPollerTool
 {
     private readonly IEmailGraphClient _graphClient;
-    private readonly ProcessedMessageLog _processedLog;
+    private readonly Func<string, Task<bool>> _isProcessed;
 
-    public EmailPollerTool(IEmailGraphClient graphClient, ProcessedMessageLog processedLog)
+    public EmailPollerTool(IEmailGraphClient graphClient, Func<string, Task<bool>> isProcessed)
     {
         _graphClient = graphClient;
-        _processedLog = processedLog;
+        _isProcessed = isProcessed;
     }
 
     [KernelFunction("poll_inbox")]
@@ -27,7 +26,7 @@ public sealed class EmailPollerTool
 
             foreach (var email in emails)
             {
-                if (!await _processedLog.IsProcessedAsync(email.MessageId, cancellationToken))
+                if (!await _isProcessed(email.MessageId))
                     unprocessed.Add(email);
             }
 

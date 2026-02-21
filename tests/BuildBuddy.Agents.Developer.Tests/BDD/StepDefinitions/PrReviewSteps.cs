@@ -1,4 +1,4 @@
-using BuildBuddy.Agents.Core.Processing;
+using BuildBuddy.Agents.Core.Models;
 using BuildBuddy.Agents.Developer.Models;
 using BuildBuddy.Agents.Developer.Tools;
 using FluentAssertions;
@@ -9,28 +9,28 @@ using Reqnroll;
 namespace BuildBuddy.Agents.Developer.Tests.BDD.StepDefinitions;
 
 [Binding]
-public class PrReviewSteps : IDisposable
+public class PrReviewSteps
 {
     private readonly ScenarioContext _ctx;
-    private readonly string _tempDir;
+    private readonly Dictionary<string, MessageDisposition> _processedMessages = [];
     private IGitHubClient? _gitHubClient;
     private ICopilotImplementer? _copilot;
-    private ProcessedMessageLog? _processedLog;
     private PrReviewerTool? _prReviewer;
     private readonly List<string> _postedComments = [];
+
+    private Func<string, CancellationToken, Task<bool>> IsProcessed =>
+        (id, _) => Task.FromResult(_processedMessages.ContainsKey(id));
+
+    private Func<string, MessageDisposition, CancellationToken, Task> MarkProcessed =>
+        (id, d, _) => { _processedMessages[id] = d; return Task.CompletedTask; };
 
     public PrReviewSteps(ScenarioContext ctx)
     {
         _ctx = ctx;
-        _tempDir = Path.Combine(Path.GetTempPath(), $"bdd-prreview-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
     }
 
-    private async Task SetupAsync(string reviewBody = "## Code Review\n\n✅ No issues found. LGTM!")
+    private Task SetupAsync(string reviewBody = "## Code Review\n\n✅ No issues found. LGTM!")
     {
-        _processedLog = new ProcessedMessageLog("developer", Path.Combine(_tempDir, "processed.json"));
-        await _processedLog.LoadAsync(CancellationToken.None);
-
         _gitHubClient = Substitute.For<IGitHubClient>();
         _gitHubClient
             .When(x => x.PostCommentAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()))
@@ -40,7 +40,9 @@ public class PrReviewSteps : IDisposable
         _copilot.ReviewPullRequestAsync(Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(reviewBody));
 
-        _prReviewer = new PrReviewerTool(_copilot, _gitHubClient, _processedLog, NullLogger<PrReviewerTool>.Instance);
+        _prReviewer = new PrReviewerTool(_copilot, _gitHubClient, IsProcessed, MarkProcessed, NullLogger<PrReviewerTool>.Instance);
+
+        return Task.CompletedTask;
     }
 
     [Given(@"a GitHub PR #(\d+) labelled ""agent-review"" exists in ""(.+)""")]
@@ -85,11 +87,5 @@ public class PrReviewSteps : IDisposable
     {
         _postedComments.Should().Contain(c =>
             c.Contains("LGTM") || c.Contains("approve") || c.Contains("clean") || c.Contains("No issues"));
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
     }
 }

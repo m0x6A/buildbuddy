@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using BuildBuddy.Agents.Core.Models;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Developer.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.SemanticKernel;
@@ -11,18 +10,21 @@ public sealed class PrReviewerTool
 {
     private readonly ICopilotImplementer _copilot;
     private readonly IGitHubClient _gitHubClient;
-    private readonly ProcessedMessageLog _processedLog;
+    private readonly Func<string, CancellationToken, Task<bool>> _isProcessed;
+    private readonly Func<string, MessageDisposition, CancellationToken, Task> _markProcessed;
     private readonly ILogger<PrReviewerTool> _logger;
 
     public PrReviewerTool(
         ICopilotImplementer copilot,
         IGitHubClient gitHubClient,
-        ProcessedMessageLog processedLog,
+        Func<string, CancellationToken, Task<bool>> isProcessed,
+        Func<string, MessageDisposition, CancellationToken, Task> markProcessed,
         ILogger<PrReviewerTool> logger)
     {
         _copilot = copilot;
         _gitHubClient = gitHubClient;
-        _processedLog = processedLog;
+        _isProcessed = isProcessed;
+        _markProcessed = markProcessed;
         _logger = logger;
     }
 
@@ -34,7 +36,7 @@ public sealed class PrReviewerTool
         CancellationToken cancellationToken)
     {
         var prKey = $"pr-{prNumber}";
-        if (await _processedLog.IsProcessedAsync(prKey, cancellationToken))
+        if (await _isProcessed(prKey, cancellationToken))
         {
             _logger.LogDebug("PR #{PrNumber} already reviewed — skipping.", prNumber);
             return;
@@ -54,7 +56,7 @@ public sealed class PrReviewerTool
             // 3. Post structured review
             await _gitHubClient.PostCommentAsync(repositoryFullName, prNumber, reviewBody, cancellationToken);
 
-            await _processedLog.AddAsync(prKey, MessageDisposition.Responded, cancellationToken);
+            await _markProcessed(prKey, MessageDisposition.Responded, cancellationToken);
 
             _logger.LogInformation("PR #{PrNumber} reviewed in {Repo}.", prNumber, repositoryFullName);
         }

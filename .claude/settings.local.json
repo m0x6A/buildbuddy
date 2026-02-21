@@ -26,7 +26,9 @@
       "Bash(dotnet test:*)",
       "Bash(dotnet restore:*)",
       "Bash(dotnet format:*)",
-      "Bash(dotnet list:*)"
+      "Bash(dotnet list:*)",
+      "Bash(dotnet nuget search:*)",
+      "Bash(/C/Development/buildbuddy/specs/001-autonomous-agent-mvp/tasks.md:*)"
     ]
   }
 }

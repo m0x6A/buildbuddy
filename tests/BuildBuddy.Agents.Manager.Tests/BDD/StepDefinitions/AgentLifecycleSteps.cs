@@ -46,9 +46,8 @@ public class AgentLifecycleSteps : IAsyncDisposable
     [When("the Manager Agent worker starts")]
     public async Task WhenTheManagerAgentWorkerStarts()
     {
-        // The worker starts automatically when the WebApplicationFactory host starts
-        // Just ensure the host has had a moment to initialize
-        await Task.Delay(200);
+        // Orleans silo startup + grain activation takes longer than a BackgroundService
+        await Task.Delay(1000);
     }
 
     [Then(@"within (\d+) seconds a heartbeat record for ""(.+)"" is written")]

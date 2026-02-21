@@ -1,4 +1,3 @@
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Manager.Models;
 using BuildBuddy.Agents.Manager.Tools;
 using FluentAssertions;
@@ -8,20 +7,10 @@ namespace BuildBuddy.Agents.Manager.Tests.Unit.Tools;
 
 public class EmailPollerToolTests
 {
-    private static ProcessedMessageLog BuildLog(string agentId, params string[] processedIds)
+    private static Func<string, Task<bool>> BuildIsProcessed(params string[] processedIds)
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), $"poller-tests-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(tempDir);
-        var log = new ProcessedMessageLog(agentId, Path.Combine(tempDir, "processed.json"));
-        var loadTask = log.LoadAsync(CancellationToken.None);
-        loadTask.Wait();
-
-        foreach (var id in processedIds)
-        {
-            var addTask = log.AddAsync(id, BuildBuddy.Agents.Core.Models.MessageDisposition.Responded, CancellationToken.None);
-            addTask.Wait();
-        }
-        return log;
+        var set = new HashSet<string>(processedIds);
+        return id => Task.FromResult(set.Contains(id));
     }
 
     [Fact]
@@ -35,8 +24,7 @@ public class EmailPollerToolTests
                 new() { MessageId = "msg-2", Subject = "World", Sender = "c@d.com", ReceivedAt = DateTimeOffset.UtcNow }
             }));
 
-        var log = BuildLog("manager", "msg-1"); // msg-1 already processed
-        var tool = new EmailPollerTool(graphClient, log);
+        var tool = new EmailPollerTool(graphClient, BuildIsProcessed("msg-1")); // msg-1 already processed
 
         var result = await tool.PollInboxAsync(CancellationToken.None);
 
@@ -51,8 +39,7 @@ public class EmailPollerToolTests
         graphClient.GetUnreadEmailsAsync(Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<EmailSummary>>(new List<EmailSummary>()));
 
-        var log = BuildLog("manager");
-        var tool = new EmailPollerTool(graphClient, log);
+        var tool = new EmailPollerTool(graphClient, BuildIsProcessed());
 
         var result = await tool.PollInboxAsync(CancellationToken.None);
 
@@ -66,8 +53,7 @@ public class EmailPollerToolTests
         graphClient.GetUnreadEmailsAsync(Arg.Any<CancellationToken>())
             .Returns<IReadOnlyList<EmailSummary>>(_ => throw new HttpRequestException("Graph API error"));
 
-        var log = BuildLog("manager");
-        var tool = new EmailPollerTool(graphClient, log);
+        var tool = new EmailPollerTool(graphClient, BuildIsProcessed());
 
         var result = await tool.PollInboxAsync(CancellationToken.None);
 
@@ -85,8 +71,7 @@ public class EmailPollerToolTests
                 new() { MessageId = "msg-B", Subject = "B", Sender = "b@b.com", ReceivedAt = DateTimeOffset.UtcNow }
             }));
 
-        var log = BuildLog("manager", "msg-A", "msg-B"); // all processed
-        var tool = new EmailPollerTool(graphClient, log);
+        var tool = new EmailPollerTool(graphClient, BuildIsProcessed("msg-A", "msg-B")); // all processed
 
         var result = await tool.PollInboxAsync(CancellationToken.None);
 

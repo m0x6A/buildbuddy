@@ -1,10 +1,11 @@
 # buildbuddy Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-02-20
+Auto-generated from all feature plans. Last updated: 2026-02-21
 
 ## Active Technologies
 
 - C# latest (`<LangVersion>latest</LangVersion>`), .NET 10 (LTS), ASP.NET Core Minimal API
+- **Microsoft Orleans 10.0.1** for virtual actor (grain) model — replaces BackgroundService workers
 - Microsoft Semantic Kernel 1.72.0 for tool registration via `[KernelFunction]`
 - Reqnroll (xUnit) for BDD tests — feature files map 1-to-1 to spec acceptance scenarios
 - OpenTelemetry (traces + metrics) via `AgentTelemetry` static class
@@ -13,14 +14,14 @@ Auto-generated from all feature plans. Last updated: 2026-02-20
 
 ```text
 src/
-  BuildBuddy.Agents.Core/          # Shared: heartbeat, skills, alerting, processing, OTel
-  BuildBuddy.Agents.Manager/       # Manager Agent: email + feedback (Microsoft Graph + SK)
-  BuildBuddy.Agents.Developer/     # Developer Agent: issues + PRs (GitHub + SK)
-  BuildBuddy.Agents.Host/          # ASP.NET Core Minimal API host (Program.cs)
+  BuildBuddy.Agents.Core/          # Shared: grains, heartbeat, skills, alerting, OTel
+  BuildBuddy.Agents.Manager/       # Manager Agent grain (email + feedback, Microsoft Graph + SK)
+  BuildBuddy.Agents.Developer/     # Developer Agent grain (issues + PRs, GitHub + SK)
+  BuildBuddy.Agents.Host/          # ASP.NET Core Minimal API host + Orleans silo (Program.cs)
 tests/
-  BuildBuddy.Agents.Core.Tests/    # Unit + BDD tests for Core
-  BuildBuddy.Agents.Manager.Tests/ # Unit + BDD tests for Manager Agent
-  BuildBuddy.Agents.Developer.Tests/ # Unit + BDD tests for Developer Agent
+  BuildBuddy.Agents.Core.Tests/    # Unit + BDD + grain tests for Core
+  BuildBuddy.Agents.Manager.Tests/ # Unit + BDD + grain tests for Manager Agent
+  BuildBuddy.Agents.Developer.Tests/ # Unit + BDD + grain tests for Developer Agent
   BuildBuddy.Agents.Integration.Tests/ # Integration tests (WebApplicationFactory)
 specs/
   001-autonomous-agent-mvp/        # SpecKit design artifacts (spec.md, plan.md, tasks.md, etc.)
@@ -30,12 +31,15 @@ specs/
 
 - **Minimal API only** — `app.MapGet(...)` in Program.cs, NO `AddControllers/MapControllers`
 - **`Microsoft.AspNetCore.Mvc.Testing`** is the standard test harness for Minimal API (despite the "Mvc" name)
-- **Direct orchestration** in agents (not `AgentGroupChat` which is experimental/SKEXP0110)
-- **`AgentWorkerBase`** extends `BackgroundService` — both agents extend it
-- **`ProcessedMessageLog`** deduplicates emails/issues using `ConcurrentDictionary` + JSON persistence
-- **`SkillWatcher`** uses `FileSystemWatcher` with 500ms debounce for hot-reload of SKILL.md files
+- **Orleans virtual actor model** — `IManagerAgentGrain`, `IDeveloperAgentGrain`, `IHeartbeatGrain`, `ISkillRegistryGrain`, `ISkillSyncGrain` replace BackgroundService workers
+- **Orleans minimum reminder period is 60 seconds** — use `TimeSpan.FromMinutes(1)` or greater for reminder periods
+- **Grains record initial heartbeat on `OnActivateAsync`** so status API returns `Active` immediately without waiting for first reminder tick
+- **`Func<string, Task<bool>>` for deduplication read** — replaces `ProcessedMessageLog.IsProcessedAsync`; tools accept lambda delegates
+- **`Func<string, MessageDisposition, CancellationToken, Task>` for deduplication write** — replaces `ProcessedMessageLog.AddAsync`
+- **`SkillWatcherService`** is a `BackgroundService` wrapper (not a grain) — calls `ISkillRegistryGrain.ReloadAsync()` on file change
 - **`JsonStringEnumConverter`** required in ALL `JsonSerializerOptions` to serialize enums as strings
 - **`SkillLoader`** validates `name` in YAML frontmatter matches parent directory name exactly
+- **`[GenerateSerializer]` + `[Id(N)]`** required on all types stored in Orleans grain persistent state
 
 ## Commands
 
@@ -93,7 +97,8 @@ Located at `agents/<agent-id>/AGENT.md` — defines role, responsibilities, and 
 
 ## Recent Changes
 
-- 001-autonomous-agent-mvp: Complete implementation — all 11 phases, 80 tests passing
+- 001-autonomous-agent-mvp: Phase 12 (Orleans refactor) complete — all 12 phases, 76 tests passing
+- Orleans 10.0.1 virtual actor model replaces BackgroundService workers (T099–T121)
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->

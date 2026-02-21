@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using BuildBuddy.Agents.Core.Alerting;
 using BuildBuddy.Agents.Core.Models;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Manager.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.SemanticKernel;
@@ -10,18 +9,18 @@ namespace BuildBuddy.Agents.Manager.Tools;
 
 public sealed class EmailFlagTool
 {
-    private readonly ProcessedMessageLog _processedLog;
+    private readonly Func<string, MessageDisposition, CancellationToken, Task> _markProcessed;
     private readonly IAlertService _alertService;
     private readonly AlertDestination _alertDestination;
     private readonly ILogger<EmailFlagTool> _logger;
 
     public EmailFlagTool(
-        ProcessedMessageLog processedLog,
+        Func<string, MessageDisposition, CancellationToken, Task> markProcessed,
         IAlertService alertService,
         AlertDestination alertDestination,
         ILogger<EmailFlagTool> logger)
     {
-        _processedLog = processedLog;
+        _markProcessed = markProcessed;
         _alertService = alertService;
         _alertDestination = alertDestination;
         _logger = logger;
@@ -31,7 +30,7 @@ public sealed class EmailFlagTool
     [Description("Flags an email for human review when confidence score is below threshold. No reply is sent. Raises an operator alert.")]
     public async Task FlagForReviewAsync(EmailSummary email, CancellationToken cancellationToken)
     {
-        await _processedLog.AddAsync(email.MessageId, MessageDisposition.Flagged, cancellationToken);
+        await _markProcessed(email.MessageId, MessageDisposition.Flagged, cancellationToken);
 
         var alert = new AlertPayload
         {

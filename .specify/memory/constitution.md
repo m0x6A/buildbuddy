@@ -1,9 +1,11 @@
 <!--
 SYNC IMPACT REPORT
 ==================
-Version Change: Template (unversioned) → 1.0.0
-Bump Rationale: MAJOR — First concrete constitution replacing the empty template.
-                All placeholder tokens resolved; six principles established from scratch.
+Version Change: 1.0.0 → 1.1.0
+Bump Rationale: MINOR — Technology substitution in Section I and Section III. Microsoft Agent
+                Framework replaced with Microsoft Orleans 9.x/10.x virtual actor model. No
+                principle removed; agent-first SDLC orchestration principle retained with
+                updated implementation technology.
 
 Modified Principles:
   - None (first population of template; no prior principles to rename)
@@ -39,19 +41,24 @@ Deferred TODOs:
 ### I. Agent-First SDLC Orchestration
 
 BuildBuddy MUST model every SDLC stage — requirements, design, implementation, testing, review,
-and deployment — as an agent or workflow within the **Microsoft Agent Framework**. Discrete,
-single-purpose tasks MUST be implemented as `AIAgent` instances equipped with well-defined tools.
-Multi-step orchestration across stages MUST use graph-based `Workflow` definitions with type-safe
-routing, checkpointing, and structured state management. Ad-hoc scripting that bypasses the agent
-abstraction is PROHIBITED for any SDLC-facing functionality.
+and deployment — as an agent or workflow within the **Microsoft Orleans virtual actor model**.
+Discrete, single-purpose agents MUST be implemented as **grains** — single-threaded, persistent,
+and schedule-driven via durable reminders. Multi-step orchestration across stages MUST use
+grain-to-grain calls with reminder-based scheduling and persistent state. Ad-hoc scripting that
+bypasses the grain abstraction is PROHIBITED for any SDLC-facing functionality.
+
+LLM tool contracts MUST use **Microsoft Semantic Kernel** `[KernelFunction]` attributes on tool
+methods. Orleans handles actor lifecycle and state durability; Semantic Kernel handles LLM
+invocation and tool dispatch.
 
 When a plain deterministic function fully handles a task without requiring LLM reasoning or tool
-use, it MUST be implemented as a function — not an agent. The Agent Framework docs mandate this:
-*"If you can write a function to handle the task, do that instead of using an AI agent."*
+use, it MUST be implemented as a function — not a grain. Apply the principle of minimum
+necessary complexity.
 
-**Rationale**: Consistent use of the Agent Framework enables reproducibility, auditability, and
-extensibility of automated SDLC steps. Graph-based workflows provide explicit control and
-checkpointing for long-running, multi-agent pipelines.
+**Rationale**: The Orleans virtual actor model provides single-threaded safety, automatic state
+persistence, and reminder-driven scheduling without manual locking or file-based persistence.
+Grains enable transparent scale-out and resilient recovery that BackgroundService poll loops
+cannot provide.
 
 ### II. Test-First Development — TDD + BDD (NON-NEGOTIABLE)
 
@@ -80,8 +87,8 @@ amendment.
   types enabled; implicit usings enabled.
 - API style: Minimal APIs or controller-based ASP.NET Core; OpenAPI/Swagger documentation REQUIRED
   on every endpoint.
-- AI / Agents: Microsoft Agent Framework (`Microsoft.Agents.*` NuGet packages, latest preview or
-  stable).
+- Actor Framework: Microsoft Orleans 10.x (`Microsoft.Orleans.*` NuGet packages, latest stable).
+- LLM Tools: Microsoft Semantic Kernel 1.x (`[KernelFunction]` tool contracts).
 
 **Frontend**
 - Framework: React 19+ with TypeScript (strict mode — `"strict": true` in tsconfig).
@@ -155,7 +162,8 @@ load of debugging non-deterministic agent behaviour.
 |-------|-----------|----------------|
 | Runtime | .NET | 10 (LTS) |
 | Language | C# | Latest (`<LangVersion>latest</LangVersion>`) |
-| Agent Framework | Microsoft.Agents.* | Latest preview / stable |
+| Actor Framework | Microsoft.Orleans.* | 10.x (latest stable) |
+| LLM Tools | Microsoft.SemanticKernel | 1.x (latest stable) |
 | Frontend Framework | React + TypeScript | 19+ / 5+ (strict) |
 | Styling | Tailwind CSS | 4+ |
 | Frontend Build | Vite | Latest stable |
@@ -230,4 +238,4 @@ compliance with all six Core Principles. Justified exceptions MUST be recorded i
 **Guidance file**: Use `.claude/CLAUDE.md` (if present) for session-level runtime development
 guidance. This constitution governs durable architectural decisions only.
 
-**Version**: 1.0.0 | **Ratified**: 2026-02-20 | **Last Amended**: 2026-02-20
+**Version**: 1.1.0 | **Ratified**: 2026-02-20 | **Last Amended**: 2026-02-21

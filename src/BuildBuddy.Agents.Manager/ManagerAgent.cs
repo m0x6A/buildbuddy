@@ -1,4 +1,3 @@
-using BuildBuddy.Agents.Core.Skills;
 using BuildBuddy.Agents.Manager.Tools;
 using Microsoft.Extensions.Logging;
 
@@ -11,7 +10,6 @@ namespace BuildBuddy.Agents.Manager;
 /// </summary>
 public sealed class ManagerAgent
 {
-    private readonly SkillRegistry _skillRegistry;
     private readonly EmailPollerTool _emailPoller;
     private readonly EmailConfidenceScorerTool _confidenceScorer;
     private readonly EmailResponderTool _emailResponder;
@@ -19,14 +17,12 @@ public sealed class ManagerAgent
     private readonly ILogger<ManagerAgent> _logger;
 
     public ManagerAgent(
-        SkillRegistry skillRegistry,
         EmailPollerTool emailPoller,
         EmailConfidenceScorerTool confidenceScorer,
         EmailResponderTool emailResponder,
         EmailFlagTool emailFlag,
         ILogger<ManagerAgent> logger)
     {
-        _skillRegistry = skillRegistry;
         _emailPoller = emailPoller;
         _confidenceScorer = confidenceScorer;
         _emailResponder = emailResponder;

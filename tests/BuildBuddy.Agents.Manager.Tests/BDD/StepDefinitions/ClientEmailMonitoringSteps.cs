@@ -1,6 +1,5 @@
 using BuildBuddy.Agents.Core.Alerting;
 using BuildBuddy.Agents.Core.Models;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Manager.Models;
 using BuildBuddy.Agents.Manager.Tools;
 using FluentAssertions;
@@ -11,11 +10,10 @@ using Reqnroll;
 namespace BuildBuddy.Agents.Manager.Tests.BDD.StepDefinitions;
 
 [Binding]
-public class ClientEmailMonitoringSteps : IDisposable
+public class ClientEmailMonitoringSteps
 {
     private readonly ScenarioContext _ctx;
-    private readonly string _tempDir;
-    private ProcessedMessageLog? _processedLog;
+    private readonly Dictionary<string, MessageDisposition> _processedMessages = [];
     private IEmailGraphClient? _graphClient;
     private IAlertService? _alertService;
     private EmailPollerTool? _poller;
@@ -27,20 +25,20 @@ public class ClientEmailMonitoringSteps : IDisposable
     private readonly List<string> _sentReplies = [];
     private readonly List<AlertPayload> _sentAlerts = [];
 
+    private Func<string, Task<bool>> IsProcessed =>
+        id => Task.FromResult(_processedMessages.ContainsKey(id));
+
+    private Func<string, MessageDisposition, CancellationToken, Task> MarkProcessed =>
+        (id, d, _) => { _processedMessages[id] = d; return Task.CompletedTask; };
+
     public ClientEmailMonitoringSteps(ScenarioContext ctx)
     {
         _ctx = ctx;
-        _tempDir = Path.Combine(Path.GetTempPath(), $"bdd-email-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
     }
 
     [Given("the Manager Agent is running with confidence threshold {double}")]
-    public async Task GivenManagerAgentRunning(double threshold)
+    public Task GivenManagerAgentRunning(double threshold)
     {
-        _processedLog = new ProcessedMessageLog("manager",
-            Path.Combine(_tempDir, "processed-messages.json"));
-        await _processedLog.LoadAsync(CancellationToken.None);
-
         _graphClient = Substitute.For<IEmailGraphClient>();
         _alertService = Substitute.For<IAlertService>();
         _alertService
@@ -51,12 +49,14 @@ public class ClientEmailMonitoringSteps : IDisposable
             .When(x => x.SendReplyAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()))
             .Do(call => _sentReplies.Add(call.ArgAt<string>(0)));
 
-        _poller = new EmailPollerTool(_graphClient, _processedLog);
-        _responder = new EmailResponderTool(_graphClient, _processedLog, NullLogger<EmailResponderTool>.Instance);
+        _poller = new EmailPollerTool(_graphClient, IsProcessed);
+        _responder = new EmailResponderTool(_graphClient, MarkProcessed, NullLogger<EmailResponderTool>.Instance);
         _flagTool = new EmailFlagTool(
-            _processedLog, _alertService,
+            MarkProcessed, _alertService,
             new AlertDestination { Type = AlertDestinationType.Webhook, Endpoint = "http://localhost/alert" },
             NullLogger<EmailFlagTool>.Instance);
+
+        return Task.CompletedTask;
     }
 
     [When("a new email arrives in the monitored inbox")]
@@ -138,7 +138,6 @@ public class ClientEmailMonitoringSteps : IDisposable
 
         _scorer = new EmailConfidenceScorerTool(llm, confidenceThreshold: 0.80);
         _managerAgent = new ManagerAgent(
-            new BuildBuddy.Agents.Core.Skills.SkillRegistry(new BuildBuddy.Agents.Core.Skills.SkillLoader()),
             _poller!, _scorer!, _responder!, _flagTool!,
             NullLogger<ManagerAgent>.Instance);
 
@@ -154,7 +153,6 @@ public class ClientEmailMonitoringSteps : IDisposable
 
         _scorer = new EmailConfidenceScorerTool(llm, confidenceThreshold: 0.80);
         _managerAgent = new ManagerAgent(
-            new BuildBuddy.Agents.Core.Skills.SkillRegistry(new BuildBuddy.Agents.Core.Skills.SkillLoader()),
             _poller!, _scorer!, _responder!, _flagTool!,
             NullLogger<ManagerAgent>.Instance);
 
@@ -167,8 +165,7 @@ public class ClientEmailMonitoringSteps : IDisposable
         // Trigger processing
         await WhenManagerAgentCompletesPollCycle();
 
-        var isProcessed = await _processedLog!.IsProcessedAsync(_testEmail!.MessageId, CancellationToken.None);
-        isProcessed.Should().BeTrue();
+        _processedMessages.ContainsKey(_testEmail!.MessageId).Should().BeTrue();
     }
 
     [Then("the email metadata is audit-logged without the email body")]
@@ -202,8 +199,8 @@ public class ClientEmailMonitoringSteps : IDisposable
     [Then(@"the email is recorded with disposition ""(.+)""")]
     public async Task ThenEmailRecordedWithDisposition(string disposition)
     {
-        var isProcessed = await _processedLog!.IsProcessedAsync(_testEmail!.MessageId, CancellationToken.None);
-        isProcessed.Should().BeTrue();
+        _processedMessages.ContainsKey(_testEmail!.MessageId).Should().BeTrue();
+        await Task.CompletedTask;
     }
 
     [Then("the email confidence score is below {double}")]
@@ -249,11 +246,5 @@ public class ClientEmailMonitoringSteps : IDisposable
             .ToList();
 
         emailSummaryProperties.Should().NotContain("body");
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
     }
 }

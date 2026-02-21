@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using BuildBuddy.Agents.Core;
 using BuildBuddy.Agents.Core.Models;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Manager.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.SemanticKernel;
@@ -11,16 +10,16 @@ namespace BuildBuddy.Agents.Manager.Tools;
 public sealed class EmailResponderTool
 {
     private readonly IEmailGraphClient _graphClient;
-    private readonly ProcessedMessageLog _processedLog;
+    private readonly Func<string, MessageDisposition, CancellationToken, Task> _markProcessed;
     private readonly ILogger<EmailResponderTool> _logger;
 
     public EmailResponderTool(
         IEmailGraphClient graphClient,
-        ProcessedMessageLog processedLog,
+        Func<string, MessageDisposition, CancellationToken, Task> markProcessed,
         ILogger<EmailResponderTool> logger)
     {
         _graphClient = graphClient;
-        _processedLog = processedLog;
+        _markProcessed = markProcessed;
         _logger = logger;
     }
 
@@ -34,7 +33,7 @@ public sealed class EmailResponderTool
         try
         {
             await _graphClient.SendReplyAsync(email.MessageId, replyBody, cancellationToken);
-            await _processedLog.AddAsync(email.MessageId, MessageDisposition.Responded, cancellationToken);
+            await _markProcessed(email.MessageId, MessageDisposition.Responded, cancellationToken);
 
             AgentTelemetry.EmailProcessed.Add(1,
                 new KeyValuePair<string, object?>("disposition", "responded"));

@@ -1,5 +1,8 @@
+using Orleans;
+
 namespace BuildBuddy.Agents.Core.Heartbeat.Models;
 
+[GenerateSerializer]
 public enum AgentStatus
 {
     Active,
@@ -8,13 +11,14 @@ public enum AgentStatus
     Inactive
 }
 
+[GenerateSerializer]
 public sealed class HeartbeatRecord
 {
-    public required string AgentId { get; init; }
-    public required DateTimeOffset Timestamp { get; init; }
-    public required AgentStatus Status { get; init; }
-    public required int TaskQueueDepth { get; init; }
-    public required long SequenceNumber { get; init; }
+    [Id(0)] public required string AgentId { get; init; }
+    [Id(1)] public required DateTimeOffset Timestamp { get; init; }
+    [Id(2)] public required AgentStatus Status { get; init; }
+    [Id(3)] public required int TaskQueueDepth { get; init; }
+    [Id(4)] public required long SequenceNumber { get; init; }
 }
 
 public sealed class HeartbeatStatusFile

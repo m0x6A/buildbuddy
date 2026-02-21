@@ -1,4 +1,3 @@
-using BuildBuddy.Agents.Core.Skills;
 using BuildBuddy.Agents.Developer.Models;
 using BuildBuddy.Agents.Developer.Tools;
 using Microsoft.Extensions.Logging;
@@ -7,7 +6,6 @@ namespace BuildBuddy.Agents.Developer;
 
 public sealed class DeveloperAgent
 {
-    private readonly SkillRegistry _skillRegistry;
     private readonly IssuePollerTool _issuePoller;
     private readonly IssueClaimerTool _issueClaimer;
     private readonly FeatureDeveloperTool _featureDeveloper;
@@ -17,7 +15,6 @@ public sealed class DeveloperAgent
     private readonly ILogger<DeveloperAgent> _logger;
 
     public DeveloperAgent(
-        SkillRegistry skillRegistry,
         IssuePollerTool issuePoller,
         IssueClaimerTool issueClaimer,
         FeatureDeveloperTool featureDeveloper,
@@ -26,7 +23,6 @@ public sealed class DeveloperAgent
         BugFixerTool? bugFixer = null,
         PrReviewerTool? prReviewer = null)
     {
-        _skillRegistry = skillRegistry;
         _issuePoller = issuePoller;
         _issueClaimer = issueClaimer;
         _featureDeveloper = featureDeveloper;

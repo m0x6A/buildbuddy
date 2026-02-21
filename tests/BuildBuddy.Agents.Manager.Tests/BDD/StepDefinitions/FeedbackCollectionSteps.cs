@@ -1,6 +1,5 @@
 using BuildBuddy.Agents.Core.Alerting;
 using BuildBuddy.Agents.Core.Models;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Manager.Models;
 using BuildBuddy.Agents.Manager.Tools;
 using FluentAssertions;

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using BuildBuddy.Agents.Core;
 using BuildBuddy.Agents.Core.Models;
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Developer.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.SemanticKernel;
@@ -11,16 +10,16 @@ namespace BuildBuddy.Agents.Developer.Tools;
 public sealed class IssueClaimerTool
 {
     private readonly IGitHubClient _gitHubClient;
-    private readonly ProcessedMessageLog _processedLog;
+    private readonly Func<string, MessageDisposition, CancellationToken, Task> _markProcessed;
     private readonly ILogger<IssueClaimerTool> _logger;
 
     public IssueClaimerTool(
         IGitHubClient gitHubClient,
-        ProcessedMessageLog processedLog,
+        Func<string, MessageDisposition, CancellationToken, Task> markProcessed,
         ILogger<IssueClaimerTool> logger)
     {
         _gitHubClient = gitHubClient;
-        _processedLog = processedLog;
+        _markProcessed = markProcessed;
         _logger = logger;
     }
 
@@ -31,7 +30,7 @@ public sealed class IssueClaimerTool
         try
         {
             await _gitHubClient.AddLabelAsync(issue.RepositoryFullName, issue.Number, "agent-in-progress", cancellationToken);
-            await _processedLog.AddAsync($"issue-{issue.Number}", MessageDisposition.Claimed, cancellationToken);
+            await _markProcessed($"issue-{issue.Number}", MessageDisposition.Claimed, cancellationToken);
 
             AgentTelemetry.IssueClaimed.Add(1,
                 new KeyValuePair<string, object?>("repo", issue.RepositoryFullName));

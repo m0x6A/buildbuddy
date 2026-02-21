@@ -352,3 +352,84 @@ After Phase 2 (Foundational) completes:
 - Email body MUST NEVER appear in any log, file, or persisted record (clarification Q1; FR-007)
 - All credentials sourced from environment only — never hardcoded (FR-019, constitution Principle V)
 - Commit after each checkpoint; PRs require Constitution Check section in description
+
+---
+
+## Phase 12: Orleans Virtual Actor Model Refactor (T099–T121)
+
+**Purpose**: Replace BackgroundService poll loops, file-based JSON persistence, and manual
+locking with Microsoft Orleans 10.x virtual actor grains. Each agent, heartbeat tracker,
+skill registry, and sync service becomes a grain — single-threaded, persistent, and
+reminder-driven. Semantic Kernel `[KernelFunction]` tools are retained unchanged.
+
+### T099 — Update NuGet Packages in All 8 `.csproj` Files ✅
+Add Orleans 10.0.1 packages; remove `Microsoft.SemanticKernel.Agents.Core` from Manager/Developer.
+
+### T100 — `[GenerateSerializer]` + `[Id(N)]` on Existing Types ✅
+Annotate `HeartbeatRecord`, `SkillDefinition`, `ProcessedMessageEntry`, `AgentStatus` enum,
+`MessageDisposition` enum for Orleans serialization.
+
+### T101 — Create 5 Grain State Classes ✅
+`HeartbeatGrainState`, `SkillRegistryGrainState`, `SkillSyncGrainState`, `ManagerAgentState`,
+`DeveloperAgentState` in `src/BuildBuddy.Agents.Core/Grains/`.
+
+### T102 — Create 5 Grain Interfaces ✅
+`IHeartbeatGrain`, `ISkillRegistryGrain`, `ISkillSyncGrain`, `IManagerAgentGrain`,
+`IDeveloperAgentGrain` — all extend `IGrainWithStringKey`.
+
+### T103–T104 — HeartbeatGrainTests (TDD) + HeartbeatGrain Implementation ✅
+TestCluster-based tests; grain registers "monitor" reminder; records heartbeats; alerts on misses.
+
+### T105–T106 — SkillRegistryGrainTests (TDD) + SkillRegistryGrain Implementation ✅
+Tests verify `LoadFromDirectoryAsync`, `ReloadAsync`, `GetByNameAsync`. Skills stored in-memory;
+path stored in persistent state.
+
+### T107–T108 — SkillSyncGrainTests (TDD) + SkillSyncGrain Implementation ✅
+Tests verify `SyncNowAsync` updates `LastSyncAt`. "sync-cycle" reminder triggers sync every 30 min.
+
+### T109 — Adapt EmailPollerTool Constructor ✅
+Replace `ProcessedMessageLog` with `Func<string, Task<bool>>`. Update `EmailPollerToolTests`.
+
+### T110 — Adapt IssuePollerTool Constructor ✅
+Replace `ProcessedMessageLog` with `Func<string, Task<bool>>`. Update `IssuePollerToolTests`.
+
+### T111 — Adapt Remaining Tools (IssueClaimerTool, PrReviewerTool, EmailFlagTool, EmailResponderTool) ✅
+Replace `ProcessedMessageLog` with `Func<string, MessageDisposition, CancellationToken, Task>`
+mark-processed delegate. PrReviewerTool also accepts isProcessed delegate.
+
+### T112–T113 — ManagerAgentGrainTests (TDD) + ManagerAgentGrain Implementation ✅
+Records initial heartbeat on `OnActivateAsync`; poll-cycle and heartbeat reminders; status API.
+
+### T114–T115 — DeveloperAgentGrainTests (TDD) + DeveloperAgentGrain Implementation ✅
+Mirrors ManagerAgentGrain.
+
+### T116 — Create `SkillWatcherService` (Hosted Service Wrapper) ✅
+BackgroundService wrapping `AgentSkillWatcher` (inlines old SkillWatcher logic). Callback calls
+`IGrainFactory.GetGrain<ISkillRegistryGrain>(agentId).ReloadAsync()`.
+
+### T117 — Rewrite `Program.cs` for Orleans Silo ✅
+`builder.Host.UseOrleans(...)`, named options, grain activation on startup, HTTP endpoints via
+`IGrainFactory → IHeartbeatGrain`.
+
+### T118 — Delete Replaced Source and Test Files ✅
+Deleted: `AgentWorkerBase.cs`, `HeartbeatService.cs`, `IHeartbeatService.cs`,
+`HeartbeatMonitor.cs`, `SkillRegistry.cs`, `SkillWatcher.cs`, `ProcessedMessageLog.cs`,
+`ManagerAgentWorker.cs`, `DeveloperAgentWorker.cs` + corresponding test files.
+
+### T119 — Fix BDD Step Definitions ✅
+Updated `ClientEmailMonitoringSteps`, `BugResolutionSteps`, `IssueToFeatureSteps`,
+`PrReviewSteps` to use `Dictionary<string, MessageDisposition>` + lambda delegates.
+Updated `SkillHotReloadSteps` to use TestCluster + `ISkillRegistryGrain`.
+Removed IDisposable temp-dir boilerplate from step files.
+
+### T120 — Update `constitution.md` ✅
+Section I: Orleans virtual actor model replaces Microsoft Agent Framework.
+Section III: `Microsoft.Orleans.*` replaces `Microsoft.Agents.*`.
+Technology Stack table updated. Version bumped 1.0.0 → 1.1.0.
+
+### T121 — Build, Test, Format, Vulnerability Scan ✅
+`dotnet build BuildBuddy.slnx` → 0 errors.
+`dotnet test BuildBuddy.slnx` → 76 tests, 0 failures (Core.Tests: 29, Manager.Tests: 27,
+Developer.Tests: 16, Integration.Tests: 4).
+`dotnet format BuildBuddy.slnx --verify-no-changes` → clean.
+`dotnet list BuildBuddy.slnx package --vulnerable` → 0 vulnerabilities.

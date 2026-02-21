@@ -1,4 +1,4 @@
-using BuildBuddy.Agents.Core.Processing;
+using BuildBuddy.Agents.Core.Models;
 using BuildBuddy.Agents.Developer.Models;
 using BuildBuddy.Agents.Developer.Tools;
 using FluentAssertions;
@@ -9,31 +9,31 @@ using Reqnroll;
 namespace BuildBuddy.Agents.Developer.Tests.BDD.StepDefinitions;
 
 [Binding]
-public class BugResolutionSteps : IDisposable
+public class BugResolutionSteps
 {
     private readonly ScenarioContext _ctx;
-    private readonly string _tempDir;
+    private readonly Dictionary<string, MessageDisposition> _processedMessages = [];
     private IGitHubClient? _gitHubClient;
     private ICopilotImplementer? _copilot;
-    private ProcessedMessageLog? _processedLog;
     private DeveloperAgent? _developerAgent;
     private GitHubIssue? _bugIssue;
     private readonly List<string> _addedLabels = [];
     private readonly List<string> _postedComments = [];
     private readonly List<(string Title, string Body)> _openedPrs = [];
 
+    private Func<string, Task<bool>> IsProcessed =>
+        id => Task.FromResult(_processedMessages.ContainsKey(id));
+
+    private Func<string, MessageDisposition, CancellationToken, Task> MarkProcessed =>
+        (id, d, _) => { _processedMessages[id] = d; return Task.CompletedTask; };
+
     public BugResolutionSteps(ScenarioContext ctx)
     {
         _ctx = ctx;
-        _tempDir = Path.Combine(Path.GetTempPath(), $"bdd-bugs-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
     }
 
-    private async Task SetupAsync(bool bugFixSucceeds = true)
+    private Task SetupAsync(bool bugFixSucceeds = true)
     {
-        _processedLog = new ProcessedMessageLog("developer", Path.Combine(_tempDir, "processed.json"));
-        await _processedLog.LoadAsync(CancellationToken.None);
-
         _gitHubClient = Substitute.For<IGitHubClient>();
         _gitHubClient
             .When(x => x.AddLabelAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()))
@@ -67,17 +67,18 @@ public class BugResolutionSteps : IDisposable
                 FailureReason = bugFixSucceeds ? null : "Could not isolate root cause — intermittent failure requires production log analysis."
             }));
 
-        var issuePoller = new IssuePollerTool(_gitHubClient, _processedLog, "agent-eligible");
-        var issueClaimer = new IssueClaimerTool(_gitHubClient, _processedLog, NullLogger<IssueClaimerTool>.Instance);
+        var issuePoller = new IssuePollerTool(_gitHubClient, IsProcessed, "agent-eligible");
+        var issueClaimer = new IssueClaimerTool(_gitHubClient, MarkProcessed, NullLogger<IssueClaimerTool>.Instance);
         var featureDeveloper = new FeatureDeveloperTool(_copilot, _gitHubClient, NullLogger<FeatureDeveloperTool>.Instance);
         var pullRequestTool = new PullRequestTool(_gitHubClient, NullLogger<PullRequestTool>.Instance);
         var bugFixer = new BugFixerTool(_copilot, _gitHubClient, NullLogger<BugFixerTool>.Instance);
 
         _developerAgent = new DeveloperAgent(
-            new BuildBuddy.Agents.Core.Skills.SkillRegistry(new BuildBuddy.Agents.Core.Skills.SkillLoader()),
             issuePoller, issueClaimer, featureDeveloper, pullRequestTool,
             NullLogger<DeveloperAgent>.Instance,
             bugFixer: bugFixer);
+
+        return Task.CompletedTask;
     }
 
     [Given(@"a bug issue labelled ""(.+)"" and ""(.+)"" with title ""(.+)"" exists")]
@@ -148,11 +149,5 @@ public class BugResolutionSteps : IDisposable
     {
         _postedComments.Should().HaveCountGreaterThanOrEqualTo(1);
         _postedComments.Should().Contain(c => c.Contains("Root cause") || c.Contains("analysis") || c.Contains("fix"));
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
     }
 }

@@ -1,4 +1,3 @@
-using BuildBuddy.Agents.Core.Processing;
 using BuildBuddy.Agents.Developer.Models;
 using BuildBuddy.Agents.Developer.Tools;
 using FluentAssertions;
@@ -7,23 +6,12 @@ using NSubstitute.ExceptionExtensions;
 
 namespace BuildBuddy.Agents.Developer.Tests.Unit.Tools;
 
-public class IssuePollerToolTests : IDisposable
+public class IssuePollerToolTests
 {
-    private readonly string _tempDir;
-
-    public IssuePollerToolTests()
+    private static Func<string, Task<bool>> BuildIsProcessed(params string[] processedIds)
     {
-        _tempDir = Path.Combine(Path.GetTempPath(), $"issuepoller-tests-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
-    }
-
-    private async Task<ProcessedMessageLog> BuildLogAsync(params string[] processedIds)
-    {
-        var log = new ProcessedMessageLog("developer", Path.Combine(_tempDir, "processed.json"));
-        await log.LoadAsync(CancellationToken.None);
-        foreach (var id in processedIds)
-            await log.AddAsync(id, BuildBuddy.Agents.Core.Models.MessageDisposition.Claimed, CancellationToken.None);
-        return log;
+        var set = new HashSet<string>(processedIds);
+        return id => Task.FromResult(set.Contains(id));
     }
 
     private static GitHubIssue BuildIssue(int number, string title = "Test issue", params string[] labels) =>
@@ -49,8 +37,7 @@ public class IssuePollerToolTests : IDisposable
                 BuildIssue(2, "Feature 2", "agent-eligible", "bug")
             }));
 
-        var log = await BuildLogAsync();
-        var tool = new IssuePollerTool(ghClient, log, agentLabel: "agent-eligible");
+        var tool = new IssuePollerTool(ghClient, BuildIsProcessed(), agentLabel: "agent-eligible");
 
         var result = await tool.PollIssuesAsync(CancellationToken.None);
 
@@ -68,8 +55,7 @@ public class IssuePollerToolTests : IDisposable
                 BuildIssue(2, "Feature 2")
             }));
 
-        var log = await BuildLogAsync("issue-1"); // issue 1 already claimed
-        var tool = new IssuePollerTool(ghClient, log, agentLabel: "agent-eligible");
+        var tool = new IssuePollerTool(ghClient, BuildIsProcessed("issue-1"), agentLabel: "agent-eligible");
 
         var result = await tool.PollIssuesAsync(CancellationToken.None);
 
@@ -84,8 +70,7 @@ public class IssuePollerToolTests : IDisposable
         ghClient.GetIssuesByLabelAsync("agent-eligible", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult<IReadOnlyList<GitHubIssue>>(Array.Empty<GitHubIssue>()));
 
-        var log = await BuildLogAsync();
-        var tool = new IssuePollerTool(ghClient, log, agentLabel: "agent-eligible");
+        var tool = new IssuePollerTool(ghClient, BuildIsProcessed(), agentLabel: "agent-eligible");
 
         var result = await tool.PollIssuesAsync(CancellationToken.None);
 
@@ -99,13 +84,10 @@ public class IssuePollerToolTests : IDisposable
         ghClient.GetIssuesByLabelAsync("agent-eligible", Arg.Any<CancellationToken>())
             .ThrowsAsync(new HttpRequestException("API rate limit exceeded"));
 
-        var log = await BuildLogAsync();
-        var tool = new IssuePollerTool(ghClient, log, agentLabel: "agent-eligible");
+        var tool = new IssuePollerTool(ghClient, BuildIsProcessed(), agentLabel: "agent-eligible");
 
         var result = await tool.PollIssuesAsync(CancellationToken.None);
 
         result.Should().BeEmpty();
     }
-
-    public void Dispose() => Directory.Delete(_tempDir, recursive: true);
 }

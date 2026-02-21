@@ -1,4 +1,4 @@
-using BuildBuddy.Agents.Core.Processing;
+using BuildBuddy.Agents.Core.Models;
 using BuildBuddy.Agents.Developer.Models;
 using BuildBuddy.Agents.Developer.Tools;
 using FluentAssertions;
@@ -9,13 +9,12 @@ using Reqnroll;
 namespace BuildBuddy.Agents.Developer.Tests.BDD.StepDefinitions;
 
 [Binding]
-public class IssueToFeatureSteps : IDisposable
+public class IssueToFeatureSteps
 {
     private readonly ScenarioContext _ctx;
-    private readonly string _tempDir;
+    private readonly Dictionary<string, MessageDisposition> _processedMessages = [];
     private IGitHubClient? _gitHubClient;
     private ICopilotImplementer? _copilot;
-    private ProcessedMessageLog? _processedLog;
     private IssuePollerTool? _poller;
     private IssueClaimerTool? _claimer;
     private FeatureDeveloperTool? _featureDeveloper;
@@ -26,18 +25,19 @@ public class IssueToFeatureSteps : IDisposable
     private readonly List<string> _postedComments = [];
     private readonly List<(string Title, string Body)> _openedPrs = [];
 
+    private Func<string, Task<bool>> IsProcessed =>
+        id => Task.FromResult(_processedMessages.ContainsKey(id));
+
+    private Func<string, MessageDisposition, CancellationToken, Task> MarkProcessed =>
+        (id, d, _) => { _processedMessages[id] = d; return Task.CompletedTask; };
+
     public IssueToFeatureSteps(ScenarioContext ctx)
     {
         _ctx = ctx;
-        _tempDir = Path.Combine(Path.GetTempPath(), $"bdd-issues-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(_tempDir);
     }
 
-    private async Task SetupAsync(bool featureSucceeds = true, string? failureReason = null)
+    private Task SetupAsync(bool featureSucceeds = true, string? failureReason = null)
     {
-        _processedLog = new ProcessedMessageLog("developer", Path.Combine(_tempDir, "processed.json"));
-        await _processedLog.LoadAsync(CancellationToken.None);
-
         _gitHubClient = Substitute.For<IGitHubClient>();
         _gitHubClient
             .When(x => x.AddLabelAsync(Arg.Any<string>(), Arg.Any<int>(), Arg.Any<string>(), Arg.Any<CancellationToken>()))
@@ -71,14 +71,15 @@ public class IssueToFeatureSteps : IDisposable
                 FailureReason = featureSucceeds ? null : (failureReason ?? "Issue description too vague for autonomous implementation.")
             }));
 
-        _poller = new IssuePollerTool(_gitHubClient, _processedLog, "agent-eligible");
-        _claimer = new IssueClaimerTool(_gitHubClient, _processedLog, NullLogger<IssueClaimerTool>.Instance);
+        _poller = new IssuePollerTool(_gitHubClient, IsProcessed, "agent-eligible");
+        _claimer = new IssueClaimerTool(_gitHubClient, MarkProcessed, NullLogger<IssueClaimerTool>.Instance);
         _featureDeveloper = new FeatureDeveloperTool(_copilot, _gitHubClient, NullLogger<FeatureDeveloperTool>.Instance);
         _pullRequestTool = new PullRequestTool(_gitHubClient, NullLogger<PullRequestTool>.Instance);
         _developerAgent = new DeveloperAgent(
-            new BuildBuddy.Agents.Core.Skills.SkillRegistry(new BuildBuddy.Agents.Core.Skills.SkillLoader()),
             _poller, _claimer, _featureDeveloper, _pullRequestTool,
             NullLogger<DeveloperAgent>.Instance);
+
+        return Task.CompletedTask;
     }
 
     [Given(@"the Developer Agent is running with agent label ""(.+)""")]
@@ -145,8 +146,8 @@ public class IssueToFeatureSteps : IDisposable
     [Then(@"the issue ID is recorded in the processed message log with disposition ""(.+)""")]
     public async Task ThenIssueRecordedInLog(string disposition)
     {
-        var isProcessed = await _processedLog!.IsProcessedAsync($"issue-{_testIssue!.Number}", CancellationToken.None);
-        isProcessed.Should().BeTrue();
+        _processedMessages.ContainsKey($"issue-{_testIssue!.Number}").Should().BeTrue();
+        await Task.CompletedTask;
     }
 
     [Given(@"the Developer Agent has claimed issue #(\d+) ""(.+)""")]
@@ -211,11 +212,5 @@ public class IssueToFeatureSteps : IDisposable
     {
         _postedComments.Should().HaveCountGreaterThanOrEqualTo(1);
         _postedComments.Should().Contain(c => c.Contains("unable to implement") || c.Contains("vague") || c.Contains("requirements"));
-    }
-
-    public void Dispose()
-    {
-        if (Directory.Exists(_tempDir))
-            Directory.Delete(_tempDir, recursive: true);
     }
 }
